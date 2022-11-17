@@ -830,6 +830,10 @@ impl<T> Commands<T> {
     /// let v: Vec<_> = commands.iter_realized().collect();
     /// assert_eq!(v, [&(t2,C),&(t1,B)]);
     /// ```
+    ///
+    /// # Panic
+    ///
+    /// Panics if `i` is greater than `self.len()`
     pub fn remove_first(&mut self, i: usize) {
         let j = self.remove_i(i, self.commands.len());
         self.commands.drain(..j);
