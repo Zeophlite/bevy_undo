@@ -112,14 +112,27 @@ pub enum CommandItem<T> {
 ///
 /// `Commands` owns a slice of [CommandItem] that is accesible
 /// by dereferencing the command.
-#[derive(Clone, Derivative)]
+#[derive(Derivative)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
 #[derivative(Debug, PartialEq, Eq, Hash, Default(bound = ""))]
 pub struct Commands<T> {
     commands: Vec<CommandItem<T>>,
     #[derivative(Debug = "ignore", PartialEq = "ignore", Hash = "ignore")]
     #[cfg_attr(feature = "serde", serde(skip))]
-    undo_cache: Vec<Action<usize>>,
+    undo_cache: Vec<IndexedAction>,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+enum IndexedKind {
+    Do,
+    Undo,
+    Skip,
+}
+
+#[derive(Copy, Clone, Debug, Eq, PartialEq)]
+struct IndexedAction {
+    action: IndexedKind,
+    index: usize,
 }
 
 /// Specify a merge when calling [Commands::merge](Commands#method.merge)
@@ -158,7 +171,7 @@ pub struct Splice<'a, T, I: IntoIterator<Item = T>> {
 /// [Commands::redo](Commands#method.redo)
 pub struct ActionIter<'a, T> {
     commands: &'a [CommandItem<T>],
-    to_do: std::slice::Iter<'a, Action<usize>>,
+    to_do: std::slice::Iter<'a, IndexedAction>,
 }
 
 #[derive(Derivative, Debug)]
@@ -1157,6 +1170,7 @@ impl<T> Commands<T> {
     where
         F: for<'a> FnOnce(IterRealized<'a, T>) -> IterRealized<'a, T>,
     {
+        use IndexedKind::*;
         let from = from(self.iter_realized());
 
         let mut it = IterRealized {
@@ -1168,7 +1182,10 @@ impl<T> Commands<T> {
 
         let start = it.current;
         while let Some(_) = it.next() {
-            self.undo_cache.push(Action::Do(it.current));
+            self.undo_cache.push(IndexedAction {
+                action: Do,
+                index: it.current,
+            });
         }
 
         cfg_if! {
@@ -1179,9 +1196,7 @@ impl<T> Commands<T> {
                 self.commands.drain_filter(|_| {
                     let cond = match keep {
                         Some(a) => {
-                            let cond = match a {
-                                Action::Do(i) | Action::Undo(i) => index != *i,
-                            };
+                            let cond = a.index != *i;
                             if !cond {
                                 keep = it.next();
                             }
@@ -1196,17 +1211,26 @@ impl<T> Commands<T> {
                 let mut i = 0;
                 let mut shift = 0;
                 for u in self.undo_cache.iter().rev() {
-                    match *u {
-                        Action::Do(j) | Action::Undo(j) => {
-                            self.commands.drain(i-shift..j-shift);
-                            shift += j-i;
-                            i = j + 1;
-                        }
-                    }
+                    let j = u.index;
+                    self.commands.drain(i-shift..j-shift);
+                    shift += j-i;
+                    i = j + 1;
                 }
                 self.commands.drain(i-shift..start-shift);
             }
         }
+    }
+}
+
+impl<T: Clone> Clone for Commands<T> {
+    fn clone(&self) -> Self {
+        Self {
+            commands: self.commands.clone(),
+            undo_cache: vec![],
+        }
+    }
+    fn clone_from(&mut self, source: &Self) {
+        self.commands.clone_from(&source.commands)
     }
 }
 
@@ -1360,22 +1384,30 @@ impl<'a, T> FusedIterator for IterRealized<'a, T> {}
 impl<'a, T> Iterator for ActionIter<'a, T> {
     type Item = Action<&'a T>;
     fn next(&mut self) -> Option<Self::Item> {
-        self.to_do.next().map(|c| match c {
-            Action::Do(j) => {
-                if let CommandItem::Command(v) = &self.commands[*j] {
-                    Action::Do(v)
-                } else {
-                    unreachable!()
+        use IndexedKind::*;
+        loop {
+            let a = self.to_do.next()?;
+            match a {
+                IndexedAction { action: Do, index } => {
+                    break if let CommandItem::Command(v) = &self.commands[*index] {
+                        Some(Action::Do(v))
+                    } else {
+                        unreachable!()
+                    }
                 }
-            }
-            Action::Undo(j) => {
-                if let CommandItem::Command(v) = &self.commands[*j] {
-                    Action::Undo(v)
-                } else {
-                    unreachable!()
+                IndexedAction {
+                    action: Undo,
+                    index,
+                } => {
+                    break if let CommandItem::Command(v) = &self.commands[*index] {
+                        Some(Action::Undo(v))
+                    } else {
+                        unreachable!()
+                    }
                 }
+                IndexedAction { action: Skip, .. } => (),
             }
-        })
+        }
     }
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.to_do.size_hint()
@@ -1384,13 +1416,12 @@ impl<'a, T> Iterator for ActionIter<'a, T> {
 impl<'a, T> FusedIterator for ActionIter<'a, T> {}
 impl<'a, T> ExactSizeIterator for ActionIter<'a, T> {}
 
-impl<T: PartialEq + Eq> Action<T> {
+impl IndexedAction {
     fn is_reverse_of(&self, other: &Self) -> bool {
-        use Action::*;
-        match self {
-            Do(i) => matches!(other, Undo(j) if i == j),
-            Undo(i) => matches!(other, Do(j) if i == j),
-        }
+        use IndexedKind::*;
+        self.index == other.index
+            && (self.action == Do && other.action == Undo
+                || self.action == Undo && other.action == Do)
     }
 }
 
@@ -1403,7 +1434,7 @@ impl<'a, T> ActionIter<'a, T> {
     }
     fn undo_at_count(
         commands: &'a [CommandItem<T>],
-        cache: &'a mut Vec<Action<usize>>,
+        cache: &'a mut Vec<IndexedAction>,
         i: usize,
         count: usize,
     ) -> Self {
@@ -1417,7 +1448,7 @@ impl<'a, T> ActionIter<'a, T> {
     }
     fn do_at_count(
         commands: &'a [CommandItem<T>],
-        cache: &'a mut Vec<Action<usize>>,
+        cache: &'a mut Vec<IndexedAction>,
         i: usize,
         count: usize,
     ) -> Self {
@@ -1434,11 +1465,15 @@ fn cache_undo_indexes<T>(
     commands: &[CommandItem<T>],
     undo_from: usize,
     undo_to: usize,
-    to_do: &mut Vec<Action<usize>>,
+    to_do: &mut Vec<IndexedAction>,
 ) {
+    use IndexedKind::*;
     for i in (undo_to..undo_from).into_iter().rev() {
         match commands[i] {
-            CommandItem::Command(_) => to_do.push(Action::Undo(i)),
+            CommandItem::Command(_) => to_do.push(IndexedAction {
+                action: Undo,
+                index: i,
+            }),
             CommandItem::Undo(count) => cache_do_indexes(commands, i - (count + 1), i, to_do),
         }
     }
@@ -1447,16 +1482,21 @@ fn cache_do_indexes<T>(
     commands: &[CommandItem<T>],
     do_from: usize,
     do_to: usize,
-    to_do: &mut Vec<Action<usize>>,
+    to_do: &mut Vec<IndexedAction>,
 ) {
+    use IndexedKind::*;
     for i in do_from..do_to {
         match commands[i] {
-            CommandItem::Command(_) => to_do.push(Action::Do(i)),
+            CommandItem::Command(_) => to_do.push(IndexedAction {
+                action: Do,
+                index: i,
+            }),
             CommandItem::Undo(count) => cache_undo_indexes(commands, i, i - (count + 1), to_do),
         }
     }
 }
-fn do_simplify(to_do: &mut Vec<Action<usize>>) {
+fn do_simplify(to_do: &mut Vec<IndexedAction>) {
+    use IndexedKind::*;
     if to_do.len() < 2 {
         return;
     }
@@ -1465,11 +1505,17 @@ fn do_simplify(to_do: &mut Vec<Action<usize>>) {
     while analyzed > 0 {
         analyzed -= 1;
         let action = &to_do[analyzed];
+        let l = to_do.len();
         if cursor < to_do.len() {
             if to_do[cursor].is_reverse_of(action) {
                 cursor += 1;
+                while cursor < l && to_do[cursor].action == Skip {
+                    cursor += 1
+                }
             } else {
-                to_do.drain(analyzed + 1..cursor);
+                to_do[analyzed + 1..cursor]
+                    .iter_mut()
+                    .for_each(|a| a.action = Skip);
                 if cursor == analyzed + 1 {
                     cursor = analyzed
                 } else {
@@ -1478,82 +1524,96 @@ fn do_simplify(to_do: &mut Vec<Action<usize>>) {
                 }
             }
         } else {
-            to_do.drain(analyzed + 1..);
+            to_do[analyzed + 1..]
+                .iter_mut()
+                .for_each(|a| a.action = Skip);
             cursor = analyzed;
         }
     }
-    to_do.drain(..cursor);
+    to_do[..cursor].iter_mut().for_each(|a| a.action = Skip);
 }
 
 #[cfg(test)]
 mod test {
-    use super::Action;
-    use super::Action::*;
+    use super::IndexedAction;
+    use super::IndexedKind::*;
     #[test]
     fn simplify() {
         use super::do_simplify;
-        fn simplify(mut to_do: Vec<Action<usize>>) -> Vec<Action<usize>> {
+        fn simplify(mut to_do: Vec<IndexedAction>) -> Vec<IndexedAction> {
             do_simplify(&mut to_do);
-            to_do
+            to_do.iter().filter(|c| c.action != Skip).copied().collect()
+        }
+        fn _do(i: usize) -> IndexedAction {
+            IndexedAction {
+                action: Do,
+                index: i,
+            }
+        }
+        fn undo(i: usize) -> IndexedAction {
+            IndexedAction {
+                action: Undo,
+                index: i,
+            }
         }
         {
             let v = vec![];
             assert_eq!(simplify(v), vec![]);
         }
         {
-            let v = vec![Do(1)];
-            assert_eq!(simplify(v), vec![Do(1)]);
+            let v = vec![_do(1)];
+            assert_eq!(simplify(v), vec![_do(1)]);
         }
         {
-            let v = vec![Undo(1)];
-            assert_eq!(simplify(v), vec![Undo(1)]);
+            let v = vec![undo(1)];
+            assert_eq!(simplify(v), vec![undo(1)]);
         }
         {
-            let v = vec![Do(1), Undo(1)];
+            let v = vec![_do(1), undo(1)];
             assert_eq!(simplify(v), vec![]);
         }
         {
-            let v = vec![Do(0), Do(1), Undo(1)];
-            assert_eq!(simplify(v), vec![Do(0)]);
+            let v = vec![_do(0), _do(1), undo(1)];
+            assert_eq!(simplify(v), vec![_do(0)]);
         }
         {
-            let v = vec![Do(1), Undo(1), Do(2)];
-            assert_eq!(simplify(v), vec![Do(2)]);
+            let v = vec![_do(1), undo(1), _do(2)];
+            assert_eq!(simplify(v), vec![_do(2)]);
         }
         {
-            let v = vec![Do(0), Do(1), Undo(1), Do(2)];
-            assert_eq!(simplify(v), vec![Do(0), Do(2)]);
+            let v = vec![_do(0), _do(1), undo(1), _do(2)];
+            assert_eq!(simplify(v), vec![_do(0), _do(2)]);
         }
         {
-            let v = vec![Do(1), Do(2), Undo(2), Undo(1)];
+            let v = vec![_do(1), _do(2), undo(2), undo(1)];
             assert_eq!(simplify(v), vec![]);
         }
         {
-            let v = vec![Do(0), Do(1), Do(2), Undo(2), Undo(1)];
-            assert_eq!(simplify(v), vec![Do(0)]);
+            let v = vec![_do(0), _do(1), _do(2), undo(2), undo(1)];
+            assert_eq!(simplify(v), vec![_do(0)]);
         }
         {
-            let v = vec![Do(1), Do(2), Undo(2), Undo(1), Do(3)];
-            assert_eq!(simplify(v), vec![Do(3)]);
+            let v = vec![_do(1), _do(2), undo(2), undo(1), _do(3)];
+            assert_eq!(simplify(v), vec![_do(3)]);
         }
         {
-            let v = vec![Do(0), Do(1), Do(2), Undo(2), Undo(1), Do(3)];
-            assert_eq!(simplify(v), vec![Do(0), Do(3)]);
+            let v = vec![_do(0), _do(1), _do(2), undo(2), undo(1), _do(3)];
+            assert_eq!(simplify(v), vec![_do(0), _do(3)]);
         }
         {
-            let v = vec![Do(0), Do(1), Do(2), Undo(2), Undo(1), Undo(0)];
+            let v = vec![_do(0), _do(1), _do(2), undo(2), undo(1), undo(0)];
             assert_eq!(simplify(v), vec![]);
         }
         {
             let v = vec![
-                Do(0),
-                Do(1),
-                Do(2),
-                Undo(2),
-                Undo(1),
-                Do(10),
-                Undo(10),
-                Undo(0),
+                _do(0),
+                _do(1),
+                _do(2),
+                undo(2),
+                undo(1),
+                _do(10),
+                undo(10),
+                undo(0),
             ];
             assert_eq!(simplify(v), vec![]);
         }
