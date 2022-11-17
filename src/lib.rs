@@ -422,7 +422,7 @@ impl<T> Commands<T> {
         let l = self.len();
         match self.commands.last_mut() {
             Some(CommandItem::Undo(i)) => {
-                if let Some(ni) = i.checked_sub(repeat + 1) {
+                if let Some(ni) = i.checked_sub(repeat.checked_add(1).unwrap()) {
                     let t = l - 2 - *i;
                     *i = ni;
                     ActionIter::do_at_count(&self.commands, &mut self.undo_cache, t, repeat)

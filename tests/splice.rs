@@ -181,4 +181,18 @@ fn splice_with_undos() {
         assert_eq!(*v, [&E, &E, &D]);
         assert_eq!(*c, [D.into(), E.into(), E.into()])
     }
+    {
+        let mut c = Commands::default();
+
+        c.push(A);
+        c.push(B);
+        c.push(C);
+        c.push(C);
+        c.undo();
+
+        do_splice(&mut c);
+        let v: Vec<_> = c.iter_realized().collect();
+        assert_eq!(*v, [&E, &D]);
+        assert_eq!(*c, [D.into(), E.into()])
+    }
 }
