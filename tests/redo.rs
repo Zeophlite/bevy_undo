@@ -8,6 +8,7 @@ enum Command {
     C,
     D,
 }
+use Action::*;
 use Command::*;
 
 #[test]
@@ -24,10 +25,10 @@ fn redo() {
         commands.undo(); // A B
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Undo(&B), Action::Undo(&A)]);
+        assert_eq!(v, [(Undo, &B), (Undo, &A)]);
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Do(&C)]);
+        assert_eq!(v, [(Do, &C)]);
     }
     {
         let mut commands = Commands::new();
@@ -52,16 +53,16 @@ fn redo() {
         commands.undo(); // A B
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Undo(&B), Action::Undo(&A)]);
+        assert_eq!(v, [(Undo, &B), (Undo, &A)]);
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Do(&C)]);
+        assert_eq!(v, [(Do, &C)]);
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Undo(&C)]);
+        assert_eq!(v, [(Undo, &C)]);
 
         let v: Vec<_> = commands.redo().collect();
-        assert_eq!(v, [Action::Do(&D)]);
+        assert_eq!(v, [(Do, &D)]);
 
         let v: Vec<_> = commands.redo().collect();
         assert_eq!(v, []);
@@ -78,5 +79,5 @@ fn redo_all() {
     commands.undo();
 
     let v: Vec<_> = commands.redo_all().collect();
-    assert_eq!(v, [Action::Do(&A), Action::Do(&Command::B)]);
+    assert_eq!(v, [(Do, &A), (Do, &Command::B)]);
 }

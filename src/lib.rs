@@ -15,16 +15,18 @@ use std::{slice, vec};
 #[cfg(feature = "serde")]
 use serde::{Deserialize, Serialize};
 
-/// Action that the application must performed to undo
-/// or redo
+/// Action that should be taken on the paired command
 ///
-/// The type parameter `T` is the command type.
+/// [ActionIter] item type is a pair `(Action, C)` where
+/// C is the client defined command type. `(Action::Do, t)`
+/// signifies that the command `t` shall be executed. `(Action::Undo,t)`
+/// means it shall be undone.
 #[derive(Copy, Clone, Eq, PartialEq, Hash, Debug)]
-pub enum Action<T> {
-    /// The client shall do the command refered by the inner parameter.
-    Do(T),
-    /// The client shall undo the command refered by the inner parameter.
-    Undo(T),
+pub enum Action {
+    /// The client shall do the paired command.
+    Do,
+    /// The client shall undo the paired command.
+    Undo,
 }
 
 /// The items stored in [Commands].
@@ -72,7 +74,7 @@ pub enum CommandItem<T> {
 /// Owns a slice of [commands](CommandItem) to undo and redo.
 ///
 /// Commands are added by invoking [`push`](#method.push) method. [`undo`](#method.undo) and
-/// [`redo`](#method.redo) return a list of [`Action<T>`] that the application must execute.
+/// [`redo`](#method.redo) return a list of [`(Action,T)`] that the application must execute.
 ///
 /// To see a full functional example, read [How to use it](index.html#how-to-use-it).
 ///
@@ -86,6 +88,7 @@ pub enum CommandItem<T> {
 ///     B,
 /// }
 /// use Command::*;
+/// use Action::*;
 ///
 /// let mut commands = Commands::new();
 ///
@@ -93,19 +96,19 @@ pub enum CommandItem<T> {
 /// commands.push(B);
 ///
 /// let v: Vec<_> = commands.undo().collect();
-/// assert_eq!(v, [Action::Undo(&B)]);
+/// assert_eq!(v, [(Undo,&B)]);
 ///
 /// let v: Vec<_> = commands.undo().collect();
-/// assert_eq!(v, [Action::Undo(&A)]);
+/// assert_eq!(v, [(Undo,&A)]);
 ///
 /// commands.push(A);
 ///
 /// let v: Vec<_> = commands.undo().collect();
-/// assert_eq!(v, [Action::Undo(&A)]);
+/// assert_eq!(v, [(Undo,&A)]);
 ///
 /// // undo the first 2 undos
 /// let v: Vec<_> = commands.undo().collect();
-/// assert_eq!(v, [Action::Do(&A), Action::Do(&B)]);
+/// assert_eq!(v, [(Do,&A), (Do,&B)]);
 /// ```
 ///
 /// # Representation
@@ -123,7 +126,7 @@ pub struct Commands<T> {
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
-enum IndexedKind {
+enum CachedAction {
     Do,
     Undo,
     Skip,
@@ -131,7 +134,7 @@ enum IndexedKind {
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
 struct IndexedAction {
-    action: IndexedKind,
+    action: CachedAction,
     index: usize,
 }
 
@@ -199,7 +202,6 @@ impl<T> Commands<T> {
         self.commands.reserve(additional)
     }
     /// Add the command `T`
-    /// use undo_2::{Action, Commands};
     ///
     /// # Example
     /// ```
@@ -237,6 +239,7 @@ impl<T> Commands<T> {
     ///     C
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -244,21 +247,21 @@ impl<T> Commands<T> {
     /// commands.push(B);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Undo(&B)]);
+    /// assert_eq!(v, [(Undo,&B)]);
     ///
     /// commands.push(C);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Undo(&C)]);
+    /// assert_eq!(v, [(Undo,&C)]);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Do(&B)]);
+    /// assert_eq!(v, [(Do,&B)]);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Undo(&B)]);
+    /// assert_eq!(v, [(Undo,&B)]);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Undo(&A)]);
+    /// assert_eq!(v, [(Undo,&A)]);
     ///
     /// let v: Vec<_> = commands.undo().collect();
     /// assert!(v.is_empty())
@@ -283,6 +286,7 @@ impl<T> Commands<T> {
     ///     C
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -290,12 +294,12 @@ impl<T> Commands<T> {
     /// commands.push(B);
     ///
     /// let v: Vec<_> = commands.undo().collect();
-    /// assert_eq!(v, [Action::Undo(&B)]);
+    /// assert_eq!(v, [(Undo,&B)]);
     ///
     /// commands.push(C);
     ///
     /// let v: Vec<_> = commands.undo_repeat(3).collect();
-    /// assert_eq!(v, [Action::Undo(&C), Action::Undo(&A)]);
+    /// assert_eq!(v, [(Undo,&C), (Undo,&A)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn undo_repeat(&mut self, repeat: usize) -> ActionIter<'_, T> {
@@ -392,6 +396,7 @@ impl<T> Commands<T> {
     ///     B,
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -400,7 +405,7 @@ impl<T> Commands<T> {
     /// commands.undo();
     /// let v: Vec<_> = commands.redo().collect();
     ///
-    /// assert_eq!(v, [Action::Do(&B)]);
+    /// assert_eq!(v, [(Do,&B)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn redo(&mut self) -> ActionIter<'_, T> {
@@ -419,6 +424,7 @@ impl<T> Commands<T> {
     ///     B,
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -428,7 +434,7 @@ impl<T> Commands<T> {
     /// commands.undo();
     /// let v: Vec<_> = commands.redo_repeat(1).collect();
     ///
-    /// assert_eq!(v, [Action::Do(&A),Action::Do(&B)]);
+    /// assert_eq!(v, [(Do,&A),(Do,&B)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn redo_repeat(&mut self, repeat: usize) -> ActionIter<'_, T> {
@@ -462,6 +468,7 @@ impl<T> Commands<T> {
     ///     C,
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -471,7 +478,7 @@ impl<T> Commands<T> {
     /// commands.undo();
     ///
     /// let v: Vec<_> = commands.redo_all().collect();
-    /// assert_eq!(v, [Action::Do(&A), Action::Do(&B)]);
+    /// assert_eq!(v, [(Do,&A), (Do,&B)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn redo_all(&mut self) -> ActionIter<'_, T> {
@@ -572,6 +579,7 @@ impl<T> Commands<T> {
     ///     E,
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -600,7 +608,7 @@ impl<T> Commands<T> {
     ///
     /// let actions = commands.undo_or_redo_to_index(index);
     /// let a: Vec<_> = actions.collect();
-    /// assert_eq!(a, [Action::Undo(&(t4,E)), Action::Do(&(t2,C))]);
+    /// assert_eq!(a, [(Undo,&(t4,E)), (Do,&(t2,C))]);
     ///
     /// let v: Vec<_> = commands.iter_realized().collect();
     /// assert_eq!(v, [&(t2,C),&(t0,A)]);
@@ -654,7 +662,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -723,7 +731,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -789,7 +797,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -879,7 +887,7 @@ impl<T> Commands<T> {
     ///  The iterator would iterator over the sequence [C, A].
     ///
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1170,7 +1178,7 @@ impl<T> Commands<T> {
     where
         F: for<'a> FnOnce(IterRealized<'a, T>) -> IterRealized<'a, T>,
     {
-        use IndexedKind::*;
+        use CachedAction::*;
         let from = from(self.iter_realized());
 
         let mut it = IterRealized {
@@ -1287,66 +1295,6 @@ where
     }
 }
 
-impl<T> Action<T> {
-    /// Map an `Action<T>` to an `Action<U>.`
-    pub fn map<U>(self, f: impl FnOnce(T) -> U) -> Action<U> {
-        use Action::*;
-        match self {
-            Do(v) => Do(f(v)),
-            Undo(v) => Undo(f(v)),
-        }
-    }
-    /// Map `&Action<T>` to an `Action<&T>.`
-    pub fn as_ref(&self) -> Action<&'_ T> {
-        use Action::*;
-        match self {
-            Do(v) => Do(v),
-            Undo(v) => Undo(v),
-        }
-    }
-    /// Map `&mut Action<T>` to an `Action<&mut T>.`
-    pub fn as_mut(&mut self) -> Action<&'_ mut T> {
-        use Action::*;
-        match self {
-            Do(v) => Do(v),
-            Undo(v) => Undo(v),
-        }
-    }
-}
-
-impl<T> Action<&T> {
-    /// Map `Action<&T>` to an `Action<T>` by coping the content.
-    pub fn copied(self) -> Action<T>
-    where
-        T: Copy,
-    {
-        self.map(|v| *v)
-    }
-    /// Map `Action<&T>` to an `Action<T>` by cloning the content.
-    pub fn cloned(self) -> Action<T>
-    where
-        T: Clone,
-    {
-        self.map(|v| v.clone())
-    }
-}
-impl<T> Action<&mut T> {
-    /// Map `Action<&mut T>` to an `Action<T>` by coping the content.
-    pub fn copied(self) -> Action<T>
-    where
-        T: Copy,
-    {
-        self.map(|v| *v)
-    }
-    /// Map `Action<&mut T>` to an `Action<T>` by cloning the content.
-    pub fn cloned(self) -> Action<T>
-    where
-        T: Clone,
-    {
-        self.map(|v| v.clone())
-    }
-}
-
 impl<T> From<T> for CommandItem<T> {
     fn from(value: T) -> Self {
         CommandItem::Command(value)
@@ -1382,15 +1330,15 @@ impl<'a, T> Iterator for IterRealized<'a, T> {
 impl<'a, T> FusedIterator for IterRealized<'a, T> {}
 
 impl<'a, T> Iterator for ActionIter<'a, T> {
-    type Item = Action<&'a T>;
+    type Item = (Action, &'a T);
     fn next(&mut self) -> Option<Self::Item> {
-        use IndexedKind::*;
+        use CachedAction::*;
         loop {
             let a = self.to_do.next()?;
             match a {
                 IndexedAction { action: Do, index } => {
                     break if let CommandItem::Command(v) = &self.commands[*index] {
-                        Some(Action::Do(v))
+                        Some((Action::Do, v))
                     } else {
                         unreachable!()
                     }
@@ -1400,7 +1348,7 @@ impl<'a, T> Iterator for ActionIter<'a, T> {
                     index,
                 } => {
                     break if let CommandItem::Command(v) = &self.commands[*index] {
-                        Some(Action::Undo(v))
+                        Some((Action::Undo, v))
                     } else {
                         unreachable!()
                     }
@@ -1418,7 +1366,7 @@ impl<'a, T> ExactSizeIterator for ActionIter<'a, T> {}
 
 impl IndexedAction {
     fn is_reverse_of(&self, other: &Self) -> bool {
-        use IndexedKind::*;
+        use CachedAction::*;
         self.index == other.index
             && (self.action == Do && other.action == Undo
                 || self.action == Undo && other.action == Do)
@@ -1467,7 +1415,7 @@ fn cache_undo_indexes<T>(
     undo_to: usize,
     to_do: &mut Vec<IndexedAction>,
 ) {
-    use IndexedKind::*;
+    use CachedAction::*;
     for i in (undo_to..undo_from).into_iter().rev() {
         match commands[i] {
             CommandItem::Command(_) => to_do.push(IndexedAction {
@@ -1484,7 +1432,7 @@ fn cache_do_indexes<T>(
     do_to: usize,
     to_do: &mut Vec<IndexedAction>,
 ) {
-    use IndexedKind::*;
+    use CachedAction::*;
     for i in do_from..do_to {
         match commands[i] {
             CommandItem::Command(_) => to_do.push(IndexedAction {
@@ -1496,7 +1444,7 @@ fn cache_do_indexes<T>(
     }
 }
 fn do_simplify(to_do: &mut Vec<IndexedAction>) {
-    use IndexedKind::*;
+    use CachedAction::*;
     if to_do.len() < 2 {
         return;
     }
@@ -1535,8 +1483,8 @@ fn do_simplify(to_do: &mut Vec<IndexedAction>) {
 
 #[cfg(test)]
 mod test {
+    use super::CachedAction::*;
     use super::IndexedAction;
-    use super::IndexedKind::*;
     #[test]
     fn simplify() {
         use super::do_simplify;

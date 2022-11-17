@@ -20,10 +20,10 @@ fn undo() {
         c.push(B);
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Undo(&B)]);
+        assert_eq!(v, [(Undo, &B)]);
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Undo(&A)]);
+        assert_eq!(v, [(Undo, &A)]);
     }
     {
         let mut c = Commands::default();
@@ -35,10 +35,10 @@ fn undo() {
         c.push(C);
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Undo(&C)]);
+        assert_eq!(v, [(Undo, &C)]);
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Do(&A), Do(&B)]);
+        assert_eq!(v, [(Do, &A), (Do, &B)]);
     }
     {
         let mut c = Commands::default();
@@ -53,9 +53,9 @@ fn undo() {
         c.push(D); // A B D
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Undo(&D)]);
+        assert_eq!(v, [(Undo, &D)]);
 
         let v: Vec<_> = c.undo().collect();
-        assert_eq!(v, [Undo(&B), Undo(&A), Do(&C)]);
+        assert_eq!(v, [(Undo, &B), (Undo, &A), (Do, &C)]);
     }
 }

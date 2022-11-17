@@ -39,13 +39,14 @@ fn application() {
             }
         }
     }
-    fn interpret_action(data: &mut String, action: Action<&Command>) {
+    fn interpret_action(data: &mut String, action: (Action, &Command)) {
+        use Action::*;
         use Command::*;
         match action {
-            Action::Do(Add(c)) | Action::Undo(Delete(c)) => {
+            (Do, Add(c)) | (Undo, Delete(c)) => {
                 data.push(*c);
             }
-            Action::Undo(Add(_)) | Action::Do(Delete(_)) => {
+            (Undo, Add(_)) | (Do, Delete(_)) => {
                 data.pop();
             }
         }
@@ -137,14 +138,17 @@ impl CommandString {
         Self::apply(&mut self.0, self.1.redo());
     }
     #[track_caller]
-    fn apply<'a>(s: &mut Vec<(usize, char)>, it: impl Iterator<Item = Action<&'a (usize, char)>>) {
+    fn apply<'a>(
+        s: &mut Vec<(usize, char)>,
+        it: impl Iterator<Item = (Action, &'a (usize, char))>,
+    ) {
         for c in it {
             match c {
-                Do(i) => {
+                (Do, i) => {
                     assert_eq!(s.len(), i.0, "inconsitent push");
                     s.push(*i);
                 }
-                Undo(i) => {
+                (Undo, i) => {
                     assert_eq!(s.pop(), Some(*i), "inconsistent pop");
                 }
             }

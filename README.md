@@ -74,6 +74,7 @@ commands.
 
 ```
 use undo_2::{Commands,Action};
+use Action::{Do,Undo};
 
 enum Command {
     Add(char),
@@ -113,13 +114,13 @@ impl TextEditor {
     }
 }
 
-fn interpret_action(data: &mut String, action: Action<&Command>) {
+fn interpret_action(data: &mut String, action: (Action,&Command)) {
     use Command::*;
     match action {
-        Action::Do(Add(c)) | Action::Undo(Delete(c)) => {
+        (Do,Add(c)) | (Undo,Delete(c)) => {
             data.push(*c);
         }
-        Action::Undo(Add(_)) | Action::Do(Delete(_)) => {
+        (Undo,Add(_)) | (Do,Delete(_)) => {
             data.pop();
         }
     }
