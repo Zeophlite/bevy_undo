@@ -4,9 +4,9 @@
 
 An undo crate that makes it so that, the instant you edit something you undid
 to, instead of truncating the undo/redo history, it bakes the rewind onto the
-end of the Undo history as a precursor to your new change. The idea originates
-from (and all the credits goes to) [zaboople/klonk]. This crate is an
-implementation of this idea with a minor variation explained below.
+end of the Undo history as a precursor to your new change. I found the idea in
+(and all the credits goes to) [zaboople/klonk]. This crate is an implementation
+of this idea with a minor variation explained below.
 
 As an example consider the following sequence of commands: 
 
@@ -39,6 +39,9 @@ Starting from 5, with **undo_2**, repeating undo would lead to the sequence:
 
 **undo_2**'s undo navigates back in history, while classical undo navigates back
 through the sequence of command that builds the state.
+
+This is actualy the way undo is often implemented in mac's (cocoa library), emacs
+and it is similar to vim :earlier.
 
 ## Features
 
