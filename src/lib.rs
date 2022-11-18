@@ -1311,6 +1311,19 @@ impl<'a, T> From<Merge<'a, T>> for Splice<'a, T, option::IntoIter<T>> {
     }
 }
 
+impl<'a, T> IterRealized<'a, T> {
+    // Returned the index of the command refered by the previous non `None` result of call to
+    // `next`.
+    //
+    // This same command is accessible by indexing [Commands] at this returned index.
+    //
+    // This index can be used to set the first realized command with
+    // [Commands::undo_or_redo_to_index](Commands#method.undo_or_redo_to_index).
+    pub fn index(&self) -> usize {
+        self.current
+    }
+}
+
 impl<'a, T> Iterator for IterRealized<'a, T> {
     type Item = &'a T;
     fn next(&mut self) -> Option<Self::Item> {
