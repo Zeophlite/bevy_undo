@@ -1,14 +1,13 @@
 #![doc = include_str!("../README.md")]
-#![cfg_attr(RUSTC_IS_NIGTHLY, feature(drain_filter))]
-use cfg_if::cfg_if;
 use core::borrow::Borrow;
 use core::cmp::min;
 use core::iter::FusedIterator;
 use core::ops::ControlFlow;
 use core::ops::{Deref, Index};
 use core::option;
-use derivative::Derivative;
 use std::cmp::Ordering;
+use std::fmt::Debug;
+use std::hash::Hash;
 use std::slice::SliceIndex;
 use std::{slice, vec};
 
@@ -115,14 +114,37 @@ pub enum CommandItem<T> {
 ///
 /// `Commands` owns a slice of [CommandItem] that is accesible
 /// by dereferencing the command.
-#[derive(Derivative)]
 #[cfg_attr(feature = "serde", derive(Serialize, Deserialize))]
-#[derivative(Debug, PartialEq, Eq, Hash, Default(bound = ""))]
+#[derive(Eq)]
 pub struct Commands<T> {
     commands: Vec<CommandItem<T>>,
-    #[derivative(Debug = "ignore", PartialEq = "ignore", Hash = "ignore")]
     #[cfg_attr(feature = "serde", serde(skip))]
     undo_cache: Vec<IndexedAction>,
+}
+impl<T: Debug> Debug for Commands<T> {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Commands")
+            .field("commands", &self.commands)
+            .finish()
+    }
+}
+impl<T: PartialEq> PartialEq for Commands<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.commands == other.commands
+    }
+}
+impl<T: Hash> Hash for Commands<T> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.commands.hash(state);
+    }
+}
+impl<T> Default for Commands<T> {
+    fn default() -> Self {
+        Self {
+            commands: Default::default(),
+            undo_cache: Default::default(),
+        }
+    }
 }
 
 #[derive(Copy, Clone, Debug, Eq, PartialEq)]
@@ -168,21 +190,32 @@ pub struct Splice<'a, T, I: IntoIterator<Item = T>> {
     pub commands: I,
 }
 
-#[derive(Derivative, Debug)]
-#[derivative(Clone(bound = ""))]
+#[derive(Debug)]
 /// Iterator of actions returned by [Commands::undo](Commands#method.undo) and
 /// [Commands::redo](Commands#method.redo)
 pub struct ActionIter<'a, T> {
     commands: &'a [CommandItem<T>],
     to_do: std::slice::Iter<'a, IndexedAction>,
 }
+impl<T> Clone for ActionIter<'_, T> {
+    fn clone(&self) -> Self {
+        Self {
+            commands: self.commands,
+            to_do: self.to_do.clone(),
+        }
+    }
+}
 
-#[derive(Derivative, Debug)]
-#[derivative(Clone(bound = ""))]
+#[derive(Debug)]
 /// The type of the iterator returned by [Commands::iter_realized](Commands#method.iter_realized).
 pub struct IterRealized<'a, T> {
     commands: &'a [CommandItem<T>],
     current: usize,
+}
+impl<T> Clone for IterRealized<'_, T> {
+    fn clone(&self) -> Self {
+        Self { ..*self }
+    }
 }
 
 impl<T> Commands<T> {
@@ -1196,37 +1229,15 @@ impl<T> Commands<T> {
             });
         }
 
-        cfg_if! {
-            if #[cfg(RUSTC_IS_NIGTHLY)] {
-                let mut index = 0;
-                let mut it = self.undo_cache.iter().rev();
-                let mut keep = it.next();
-                self.commands.drain_filter(|_| {
-                    let cond = match keep {
-                        Some(a) => {
-                            let cond = a.index != *i;
-                            if !cond {
-                                keep = it.next();
-                            }
-                            cond
-                        },
-                        None => index < start,
-                    };
-                    index += 1;
-                    cond
-                });
-            } else {
-                let mut i = 0;
-                let mut shift = 0;
-                for u in self.undo_cache.iter().rev() {
-                    let j = u.index;
-                    self.commands.drain(i-shift..j-shift);
-                    shift += j-i;
-                    i = j + 1;
-                }
-                self.commands.drain(i-shift..start-shift);
-            }
+        let mut i = 0;
+        let mut shift = 0;
+        for u in self.undo_cache.iter().rev() {
+            let j = u.index;
+            self.commands.drain(i - shift..j - shift);
+            shift += j - i;
+            i = j + 1;
         }
+        self.commands.drain(i - shift..start - shift);
     }
 }
 
@@ -1311,7 +1322,7 @@ impl<'a, T> From<Merge<'a, T>> for Splice<'a, T, option::IntoIter<T>> {
     }
 }
 
-impl<'a, T> IterRealized<'a, T> {
+impl<T> IterRealized<'_, T> {
     // Returned the index of the command refered by the previous non `None` result of call to
     // `next`.
     //
@@ -1340,7 +1351,7 @@ impl<'a, T> Iterator for IterRealized<'a, T> {
         (0, Some(self.current))
     }
 }
-impl<'a, T> FusedIterator for IterRealized<'a, T> {}
+impl<T> FusedIterator for IterRealized<'_, T> {}
 
 impl<'a, T> Iterator for ActionIter<'a, T> {
     type Item = (Action, &'a T);
@@ -1374,8 +1385,8 @@ impl<'a, T> Iterator for ActionIter<'a, T> {
         self.to_do.size_hint()
     }
 }
-impl<'a, T> FusedIterator for ActionIter<'a, T> {}
-impl<'a, T> ExactSizeIterator for ActionIter<'a, T> {}
+impl<T> FusedIterator for ActionIter<'_, T> {}
+impl<T> ExactSizeIterator for ActionIter<'_, T> {}
 
 impl IndexedAction {
     fn is_reverse_of(&self, other: &Self) -> bool {
@@ -1429,7 +1440,7 @@ fn cache_undo_indexes<T>(
     to_do: &mut Vec<IndexedAction>,
 ) {
     use CachedAction::*;
-    for i in (undo_to..undo_from).into_iter().rev() {
+    for i in (undo_to..undo_from).rev() {
         match commands[i] {
             CommandItem::Command(_) => to_do.push(IndexedAction {
                 action: Undo,
@@ -1456,7 +1467,7 @@ fn cache_do_indexes<T>(
         }
     }
 }
-fn do_simplify(to_do: &mut Vec<IndexedAction>) {
+fn do_simplify(to_do: &mut [IndexedAction]) {
     use CachedAction::*;
     if to_do.len() < 2 {
         return;
