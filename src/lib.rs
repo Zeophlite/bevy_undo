@@ -235,6 +235,163 @@ impl<T> Commands<T> {
     pub fn reserve(&mut self, additional: usize) {
         self.commands.reserve(additional)
     }
+
+    /// Return a reference to the last command
+    /// if it is not an Undo.
+    /// # Example
+    /// ```
+    /// use undo_2::{Commands, CommandItem};
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A,
+    ///     B,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    ///
+    /// commands.push(A);
+    ///
+    /// assert_eq!(commands.last_command().unwrap(), &A);
+    /// assert_eq!(commands.last().unwrap(), &CommandItem::Command(A));
+    ///
+    /// commands.undo();
+    /// assert!(commands.last_command().is_none());
+    /// ```
+    pub fn last_command(&self) -> Option<&T> {
+        self.commands.last().and_then(|v| match v {
+            CommandItem::Command(c) => Some(c),
+            CommandItem::Undo(_) => None,
+        })
+    }
+
+    /// Return a mutable reference to the last command
+    /// if it is not an Undo.
+    /// # Example
+    /// ```
+    /// use undo_2::{Commands, CommandItem};
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A,
+    ///     B,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    ///
+    /// commands.push(A);
+    ///
+    /// *commands.last_command_mut().unwrap() = Command::B;
+    ///
+    /// assert_eq!(commands.last_command().unwrap(), &B);
+    /// assert_eq!(commands.last().unwrap(), &CommandItem::Command(B));
+    ///
+    /// commands.undo();
+    /// assert!(commands.last_command_mut().is_none());
+    /// ```
+    pub fn last_command_mut(&mut self) -> Option<&mut T> {
+        self.commands.last_mut().and_then(|v| match v {
+            CommandItem::Command(c) => Some(c),
+            CommandItem::Undo(_) => None,
+        })
+    }
+    /// Change in place the last command.
+    /// The update mail fail.
+    ///
+    /// It returns true if the update was possible and false otherwise.
+    ///
+    /// If the last command is accessible for modification, `updater`
+    /// will receive this last command to update this last command. If
+    /// updater shall return true if it modify the command and false otherwise
+    ///
+    /// # Example
+    /// ```
+    /// use undo_2::{Commands, CommandItem};
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A(usize),
+    ///     B,
+    ///     C,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    ///
+    /// commands.push(A(0));
+    ///
+    /// let updater = |a:&mut Command| if let A(i) = a {
+    ///      *i+=1;
+    ///      true
+    ///   } else {
+    ///      false
+    ///   };
+    ///
+    /// assert_eq!(commands.last_command().unwrap(), &A(0));
+    /// assert!(commands.update_last(updater));
+    /// assert_eq!(commands.last_command().unwrap(), &A(1));
+    /// commands.undo();
+    /// assert!(!commands.update_last(updater));
+    /// commands.push(B);
+    /// assert!(!commands.update_last(updater));
+    /// ```
+    pub fn update_last(&mut self, updater: impl FnOnce(&mut T) -> bool) -> bool {
+        if let Some(c) = self.last_command_mut() {
+            updater(c)
+        } else {
+            false
+        }
+    }
+    /// Change in place the last command or push a new command
+    ///
+    /// If the last command is accessible for modification, `updater`
+    /// will receive this last command to update this last command. Otherwise
+    /// it will receive none.
+    ///
+    /// If updater return `Some`, the value returned is then pushed in the command list.
+    ///
+    ///
+    /// # Example
+    /// ```
+    /// use undo_2::{Commands, CommandItem};
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A(usize),
+    ///     B,
+    ///     C,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    ///
+    /// commands.push(A(0));
+    ///
+    /// let updater = |a:Option<&mut Command>| if let Some(A(i)) = a {
+    ///      *i=10;
+    ///      None
+    ///   } else {
+    ///     Some(A(10))
+    ///   };
+    ///
+    /// assert_eq!(commands.last_command().unwrap(), &A(0));
+    /// commands.update_last_or_push(updater);
+    /// assert_eq!(commands.last_command().unwrap(), &A(10));
+    /// commands.undo();
+    /// commands.update_last_or_push(updater);
+    /// assert_eq!(commands.last_command().unwrap(), &A(10));
+    /// commands.push(B);
+    /// commands.update_last_or_push(updater);
+    /// assert_eq!(commands.last_command().unwrap(), &A(10));
+    /// ```
+    pub fn update_last_or_push(&mut self, updater: impl FnOnce(Option<&mut T>) -> Option<T>) {
+        if let Some(c) = updater(self.last_command_mut()) {
+            self.push(c)
+        }
+    }
+
     /// Add the command `T`
     ///
     /// # Example
