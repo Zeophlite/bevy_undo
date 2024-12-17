@@ -14,13 +14,13 @@ fn merge() {
         AB,
     }
     use Command::*;
-    fn is_ab<'a>(mut it: IterRealized<'a, Command>) -> (bool, IterRealized<'a, Command>) {
+    fn is_ab(mut it: IterRealized<'_, Command>) -> (bool, IterRealized<'_, Command>) {
         let cond = it.next() == Some(&Command::B) && it.next() == Some(&Command::A);
         (cond, it)
     }
-    fn parse<'a>(
-        start: IterRealized<'a, Command>,
-    ) -> ControlFlow<Option<Merge<'a, Command>>, Option<Merge<'a, Command>>> {
+    fn parse(
+        start: IterRealized<'_, Command>,
+    ) -> ControlFlow<Option<Merge<'_, Command>>, Option<Merge<'_, Command>>> {
         if let (true, end) = is_ab(start.clone()) {
             ControlFlow::Continue(Some(Merge {
                 start,

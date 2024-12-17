@@ -13,7 +13,7 @@ enum Command {
 }
 use Command::*;
 
-fn is_abc<'a>(mut it: IterRealized<'a, Command>) -> (bool, IterRealized<'a, Command>) {
+fn is_abc(mut it: IterRealized<'_, Command>) -> (bool, IterRealized<'_, Command>) {
     let cond = it.next() == Some(&C) && it.next() == Some(&B) && it.next() == Some(&A);
     (cond, it)
 }

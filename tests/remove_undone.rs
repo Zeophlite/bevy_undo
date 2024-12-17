@@ -151,7 +151,7 @@ fn remove_undo_from() {
         );
 
         c.remove_undone(|mut it| {
-            it.nth(0);
+            it.next();
             it
         });
         assert_eq!(*c, [A.into(), C.into(), D.into()]);

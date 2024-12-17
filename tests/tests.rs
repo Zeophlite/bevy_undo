@@ -39,14 +39,14 @@ fn application() {
             }
         }
     }
-    fn interpret_action(data: &mut String, action: (Action, &Command)) {
+    fn interpret_action(data: &mut String, action: Action<&Command>) {
         use Action::*;
         use Command::*;
         match action {
-            (Do, Add(c)) | (Undo, Delete(c)) => {
+            Do(Add(c)) | Undo(Delete(c)) => {
                 data.push(*c);
             }
-            (Undo, Add(_)) | (Do, Delete(_)) => {
+            Undo(Add(_)) | Do(Delete(_)) => {
                 data.pop();
             }
         }
@@ -138,17 +138,14 @@ impl CommandString {
         Self::apply(&mut self.0, self.1.redo());
     }
     #[track_caller]
-    fn apply<'a>(
-        s: &mut Vec<(usize, char)>,
-        it: impl Iterator<Item = (Action, &'a (usize, char))>,
-    ) {
+    fn apply<'a>(s: &mut Vec<(usize, char)>, it: impl Iterator<Item = Action<&'a (usize, char)>>) {
         for c in it {
             match c {
-                (Do, i) => {
+                Do(i) => {
                     assert_eq!(s.len(), i.0, "inconsitent push");
                     s.push(*i);
                 }
-                (Undo, i) => {
+                Undo(i) => {
                     assert_eq!(s.pop(), Some(*i), "inconsistent pop");
                 }
             }
@@ -159,43 +156,43 @@ impl CommandString {
 fn command_sequence() {
     let mut c = CommandString::new();
     c.push('a');
-    assert!(&c.0 == &[(0, 'a')]);
+    assert!(c.0 == [(0, 'a')]);
     assert!(c.1.len() == 1);
     c.undo();
-    assert!(&c.0 == &[]);
+    assert!(c.0.is_empty());
     c.redo();
-    assert!(&c.0 == &[(0, 'a')]);
+    assert!(c.0 == [(0, 'a')]);
     c.push('b');
     c.push('c');
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'c')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'c')]);
     c.redo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'c')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'c')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b')]);
     c.push('d');
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'd')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'd')]);
     c.push('e');
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'd')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'd')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'c')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'c')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a')]);
+    assert!(c.0 == [(0, 'a')]);
     c.push('f');
-    assert!(&c.0 == &[(0, 'a'), (1, 'f')]);
+    assert!(c.0 == [(0, 'a'), (1, 'f')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a')]);
+    assert!(c.0 == [(0, 'a')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
     c.redo();
-    assert!(&c.0 == &[(0, 'a')]);
+    assert!(c.0 == [(0, 'a')]);
     c.undo();
-    assert!(&c.0 == &[(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
+    assert!(c.0 == [(0, 'a'), (1, 'b'), (2, 'd'), (3, 'e')]);
 }
 #[cfg(feature = "serde")]
 #[test]

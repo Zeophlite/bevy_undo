@@ -5,7 +5,7 @@
 An undo crate that makes it so that, the instant you edit something you undid
 to, instead of truncating the undo/redo history, it bakes the rewind onto the
 end of the Undo history as a precursor to your new change. I found the idea in
-(and all the credits goes to) [zaboople/klonk]. This crate is an implementation
+[zaboople/klong][zaboople]. This crate is an implementation
 of this idea with a minor variation explained below.
 
 As an example consider the following sequence of commands: 
@@ -114,13 +114,13 @@ impl TextEditor {
     }
 }
 
-fn interpret_action(data: &mut String, action: (Action,&Command)) {
+fn interpret_action(data: &mut String, action: Action<&Command>) {
     use Command::*;
     match action {
-        (Do,Add(c)) | (Undo,Delete(c)) => {
+        Do(Add(c)) | Undo(Delete(c)) => {
             data.push(*c);
         }
-        (Undo,Add(_)) | (Do,Delete(_)) => {
+        Undo(Add(_)) | Do(Delete(_)) => {
             data.pop();
         }
     }
@@ -250,5 +250,5 @@ assert_eq!(editor.text, "az12");
 
 `serde`: enabled by default
 
-[zaboople/klonk]:https://github.com/zaboople/klonk/blob/master/TheGURQ.md
+[zaboople]: https://github.com/zaboople/klonk/blob/master/TheGURQ.md
 
