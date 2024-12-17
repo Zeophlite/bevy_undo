@@ -8,7 +8,8 @@ use core::ops::{Deref, Index};
 use core::option;
 use std::cmp::Ordering;
 use std::fmt::Debug;
-use std::hash::Hash;
+use std::hash::{DefaultHasher, Hash, Hasher as _};
+use std::mem::{discriminant, Discriminant};
 use std::slice::SliceIndex;
 use std::{slice, vec};
 
@@ -27,6 +28,40 @@ pub enum Action<T> {
     Do(T),
     /// The client shall undo the paired command.
     Undo(T),
+}
+
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum StateOrTransition<S, T> {
+    State(S),
+    Transition(T),
+}
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
+pub enum DoUndoApply<'a, S, T> {
+    Do(&'a T),
+    Undo(&'a T),
+    Apply(&'a S),
+    Default(Discriminant<S>),
+}
+
+impl<T> Action<T> {
+    pub fn as_inner(&self) -> &T {
+        match self {
+            Action::Do(a) => a,
+            Action::Undo(a) => a,
+        }
+    }
+    pub fn as_inner_mut(&mut self) -> &mut T {
+        match self {
+            Action::Do(a) => a,
+            Action::Undo(a) => a,
+        }
+    }
+    pub fn into_inner(self) -> T {
+        match self {
+            Action::Do(a) => a,
+            Action::Undo(a) => a,
+        }
+    }
 }
 
 /// The items stored in [Commands].
@@ -216,6 +251,80 @@ pub struct IterRealized<'a, T> {
 impl<T> Clone for IterRealized<'_, T> {
     fn clone(&self) -> Self {
         Self { ..*self }
+    }
+}
+
+impl<S, T> Commands<StateOrTransition<S, T>> {
+    pub fn apply_actions(
+        &mut self,
+        act: impl FnOnce(&mut Self) -> ActionIter<'_, StateOrTransition<S, T>>,
+        mut f: impl FnMut(DoUndoApply<S, T>),
+    ) {
+        let mut state_commands = Vec::new();
+        for command in act(self) {
+            Self::apply_action(command, &mut state_commands, &mut f)
+        }
+        self.restore_state(state_commands, f);
+    }
+    pub fn undo_applying(&mut self, f: impl FnMut(DoUndoApply<S, T>)) {
+        self.apply_actions(|s| s.undo(), f)
+    }
+    pub fn redo_applying(&mut self, f: impl FnMut(DoUndoApply<S, T>)) {
+        self.apply_actions(|s| s.redo(), f)
+    }
+    fn apply_action(
+        action: Action<&StateOrTransition<S, T>>,
+        state_discriminants: &mut Vec<Option<Discriminant<S>>>,
+        mut f: impl FnMut(DoUndoApply<S, T>),
+    ) {
+        match action {
+            Action::Do(StateOrTransition::Transition(tr)) => f(DoUndoApply::Do(tr)),
+            Action::Undo(StateOrTransition::Transition(tr)) => f(DoUndoApply::Undo(tr)),
+            Action::Do(StateOrTransition::State(tr))
+            | Action::Undo(StateOrTransition::State(tr)) => {
+                state_discriminants.push(Some(discriminant(tr)))
+            }
+        }
+    }
+    fn restore_state(
+        &self,
+        mut state_discriminants: Vec<Option<Discriminant<S>>>,
+        mut f: impl FnMut(DoUndoApply<S, T>),
+    ) {
+        state_discriminants.sort_by_key(|v| {
+            let mut hasher = DefaultHasher::new();
+            v.hash(&mut hasher);
+            hasher.finish()
+        });
+        state_discriminants.dedup();
+        let mut l = state_discriminants.len();
+        if l == 0 {
+            return;
+        }
+        for command in self.iter_realized() {
+            if let StateOrTransition::State(st) = command {
+                let disc_st = discriminant(st);
+                if let Some(disc) = state_discriminants.iter_mut().find(|v| {
+                    if let Some(d) = v {
+                        *d == disc_st
+                    } else {
+                        false
+                    }
+                }) {
+                    *disc = None;
+                    f(DoUndoApply::Apply(st));
+                    l -= 1;
+                    if l == 0 {
+                        break;
+                    }
+                }
+            }
+        }
+        if l > 0 {
+            for disc in state_discriminants.into_iter().flatten() {
+                f(DoUndoApply::Default(disc))
+            }
+        }
     }
 }
 
