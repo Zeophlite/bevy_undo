@@ -9,7 +9,6 @@ use core::option;
 use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::hash::{DefaultHasher, Hash, Hasher as _};
-use std::mem::{discriminant, Discriminant};
 use std::slice::SliceIndex;
 use std::{slice, vec};
 
@@ -30,17 +29,191 @@ pub enum Action<T> {
     Undo(T),
 }
 
+/// The commands in that are listed in [Commands] shall
+/// represent state *transition* so that this transitions can
+/// be done and undone. For exemple the state transition "add the letter 'a'
+/// after the cursor" can be done by adding the letter 'a' and moving the cursor left,
+/// or undone by executing a backspace.
+///
+/// Representing commands as *transitions* is necessary as commands executions will
+/// depend of the current state of the program that is a concequence of the sequence
+/// of execution of indetermined commands.
+///
+/// But sometimes, the transition affects a piece of state of the program which is
+/// absolutely indepent of other state of the program and of which no other command depends. Lets
+/// call such state *independent state*. This could be for exemple the position of the view port of the text editor. Moving the
+/// position of the view port does not affect the edition. On the other hand, the current color
+/// of the pencil can not be considered an *independent state* as edition commands depend on this
+/// color.
+///
+/// For such *independ state* the resulting global state of the program is independent of the order
+/// in which the transition to this state are applied, and it is independent of the way this
+/// transition are interlieved with other transitions.
+///
+/// So the set of all commands can be partitionned in two: the set of transitions affecting
+/// indepent state, and the other transitions. [SetOrTransition] provides such a partition.
+/// It is supposed to be used as the element of the [Commands]:
+/// `Commands<SetOrTransition::<MyStateCommands,MyTransitions>`.
+///
+/// [Commands] provides dedicateds methods (see [apply_actions][Commands::apply_actions]) to simplify the use of
+/// commands partitionned in independent state and transitions.
+///
+/// State commands are supposed to represent the setting of an indepent state such as "set the view
+/// port to `x`, `y`, `lx`, `ly`". When a independent state command is undone within the `apply_actions`, the
+/// algorithm will look for the previous application of a command the same key [IndepStateKey::key] and will
+/// command the application of it.
+///
+/// # Example
+///
+/// In this example we use commands that set the state `color` and `length`.
+///
+/// In the commands registered the previous states of `color` and `length` are not stored
+/// but [Commands::apply_actions] will retrieve automatically the value to set for this states.
+/// ```
+/// use std::mem::{discriminant, Discriminant};
+///
+/// use undo_2::{Commands, IndepStateKey, SetOrTransition, SetTransAction};
+///
+/// #[derive(Copy, Clone, Debug)]
+/// struct State {
+///     color: f64,
+///     length: f64,
+/// }
+/// impl State {
+///     fn new() -> Self {
+///         INIT_STATE
+///     }
+///     fn apply_set(&mut self, c: &SetCommands) {
+///         match c {
+///             SetCommands::Color(v) => self.color = *v,
+///             SetCommands::Length(v) => self.length = *v,
+///         };
+///     }
+///     fn execute_action(&mut self, c: SetTransAction<SetCommands, TransitionCommand>) {
+///         match c {
+///             SetTransAction::Do(_) => {}
+///             SetTransAction::Undo(_) => {}
+///             SetTransAction::Set(c) => self.apply_set(c),
+///             SetTransAction::SetToInitial(d) => self.apply_set(SetCommands::new_initial(d)),
+///         }
+///     }
+/// }
+/// static INIT_STATE: State = State {
+///     color: 0.,
+///     length: 0.,
+/// };
+///
+/// #[derive(Debug, Copy, Clone, PartialEq)]
+/// enum SetCommands {
+///     Color(f64),
+///     Length(f64),
+/// }
+/// static INIT_COLOR: SetCommands = SetCommands::Color(INIT_STATE.color);
+/// static INIT_LENGTH: SetCommands = SetCommands::Length(INIT_STATE.length);
+///
+/// impl SetCommands {
+///     fn new_initial(d: Discriminant<Self>) -> &'static Self {
+///         if d == discriminant(&INIT_COLOR) {
+///             &INIT_COLOR
+///         } else if d == discriminant(&INIT_LENGTH) {
+///             &INIT_LENGTH
+///         } else {
+///             unreachable!("SetCommands::new_initial is not exhaustive: please, adds lacking initial value to this method")
+///         }
+///     }
+/// }
+///
+/// impl IndepStateKey for SetCommands {
+///     type KeyType = Discriminant<Self>;
+///
+///     fn key(&self) -> Self::KeyType {
+///         discriminant(self)
+///     }
+/// }
+///
+/// #[derive(Copy, Clone, Debug, PartialEq, Eq)]
+/// enum TransitionCommand {
+///     A,
+///     B,
+/// }
+///
+/// use SetOrTransition::*;
+/// let mut commands = Commands::new();
+/// let mut state = State::new();
+///
+/// let c = SetCommands::Color(1.);
+/// state.apply_set(&c);
+/// commands.push(Set(c));
+///
+/// commands.push(Transition(TransitionCommand::A));
+/// commands.push(Transition(TransitionCommand::B));
+///
+/// let c = SetCommands::Length(10.);
+/// state.apply_set(&c);
+/// commands.push(Set(c));
+///
+/// let c = SetCommands::Color(2.);
+/// state.apply_set(&c);
+/// commands.push(Set(c));
+///
+/// commands.apply_undo(|c| {
+///     assert_eq!(c, SetTransAction::Set(&SetCommands::Color(1.)));
+///     state.execute_action(c);
+/// });
+/// assert_eq!(state.color, 1.);
+/// assert_eq!(state.length, 10.);
+/// commands.apply_redo(|c| {
+///     assert_eq!(c, SetTransAction::Set(&SetCommands::Color(2.)));
+///     state.execute_action(c);
+/// });
+/// assert_eq!(state.color, 2.);
+/// assert_eq!(state.length, 10.);
+///```
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum StateOrTransition<S, T> {
-    State(S),
+pub enum SetOrTransition<S, T> {
+    /// A command that represent the setting of an independent state
+    Set(S),
+    /// Other commands
     Transition(T),
 }
+/// A key discriminating the different type of
+/// independent state commands. For most enum,
+/// it should `KeyType=std::mem::Discriminant<Self>`
+/// and the key is generated by `std::mem::discriminant(&self)`
+///
+/// # Exemple
+/// ```ignore
+/// enum SetCommands{
+///     ViewPort{x:f64,y:f64,lx:f64,ly:f64},
+///     HideComment(bool),
+/// }
+///
+/// impl IndepStateKey for SetCommands {
+///     type KeyType = std::mem::Discriminant<Self>
+///     fn key(&self) -> Self::KeyType {
+///        std::mem::discriminant(self)
+///     }
+/// }
+/// ```
+pub trait IndepStateKey {
+    type KeyType: PartialEq + Hash;
+    fn key(&self) -> Self::KeyType;
+}
+
+/// The actions asked to be performed by the user
+/// when calling [Commands::apply_actions]
 #[derive(Debug, Copy, Clone, PartialEq, Eq, Hash)]
-pub enum DoUndoApply<'a, S, T> {
+pub enum SetTransAction<'a, S: IndepStateKey, T> {
+    /// Ask the execution of the transition .0
     Do(&'a T),
+    /// Ask the reverse of the execution of the transition .0
     Undo(&'a T),
-    Apply(&'a S),
-    Default(Discriminant<S>),
+    /// Ask to set state to .0
+    Set(&'a S),
+    /// Ask to set the state corresponding to the key .0 to its initial
+    /// value: the value that it has before any command where applied to
+    /// it
+    SetToInitial(S::KeyType),
 }
 
 impl<T> Action<T> {
@@ -254,11 +427,23 @@ impl<T> Clone for IterRealized<'_, T> {
     }
 }
 
-impl<S, T> Commands<StateOrTransition<S, T>> {
+impl<S: IndepStateKey, T> Commands<SetOrTransition<S, T>> {
+    /// Apply a series of actions represented by the type [SetTransAction] executed
+    /// by argument `f`.
+    ///
+    /// The list of action to be applied are provided by the call of `act` on
+    /// this [Commands]. This may be defined, for exemple as, `|c| c.redo()`
+    ///
+    /// This command only exist when the commands have the type [SetOrTransition].
+    /// See the documentation of this type for an explanation.
+    ///
+    /// The function `f` will be called with [Do][SetTransAction::Do] and [Undo][SetTransAction::Undo] of commands that are
+    /// represented as [transitions][SetOrTransition::Transition], and [Set][SetTransAction::Set] or [SetToInitial][SetTransAction::SetToInitial]
+    /// (most probably only once) per [key][IndepStateKey::key] for commands that represent independent state setting.
     pub fn apply_actions(
         &mut self,
-        act: impl FnOnce(&mut Self) -> ActionIter<'_, StateOrTransition<S, T>>,
-        mut f: impl FnMut(DoUndoApply<S, T>),
+        act: impl FnOnce(&mut Self) -> ActionIter<'_, SetOrTransition<S, T>>,
+        mut f: impl FnMut(SetTransAction<S, T>),
     ) {
         let mut state_commands = Vec::new();
         for command in act(self) {
@@ -266,53 +451,58 @@ impl<S, T> Commands<StateOrTransition<S, T>> {
         }
         self.restore_state(state_commands, f);
     }
-    pub fn undo_applying(&mut self, f: impl FnMut(DoUndoApply<S, T>)) {
+    /// Equivalent to `apply_actions(|c| c.undo(),f)`.
+    pub fn apply_undo(&mut self, f: impl FnMut(SetTransAction<S, T>)) {
         self.apply_actions(|s| s.undo(), f)
     }
-    pub fn redo_applying(&mut self, f: impl FnMut(DoUndoApply<S, T>)) {
+    /// Equivalent to `apply_actions(|c| c.redo(),f)`.
+    pub fn apply_redo(&mut self, f: impl FnMut(SetTransAction<S, T>)) {
         self.apply_actions(|s| s.redo(), f)
     }
     fn apply_action(
-        action: Action<&StateOrTransition<S, T>>,
-        state_discriminants: &mut Vec<Option<Discriminant<S>>>,
-        mut f: impl FnMut(DoUndoApply<S, T>),
+        action: Action<&SetOrTransition<S, T>>,
+        state_keys: &mut Vec<Option<S::KeyType>>,
+        mut f: impl FnMut(SetTransAction<S, T>),
     ) {
         match action {
-            Action::Do(StateOrTransition::Transition(tr)) => f(DoUndoApply::Do(tr)),
-            Action::Undo(StateOrTransition::Transition(tr)) => f(DoUndoApply::Undo(tr)),
-            Action::Do(StateOrTransition::State(tr))
-            | Action::Undo(StateOrTransition::State(tr)) => {
-                state_discriminants.push(Some(discriminant(tr)))
+            Action::Do(SetOrTransition::Transition(tr)) => f(SetTransAction::Do(tr)),
+            Action::Undo(SetOrTransition::Transition(tr)) => f(SetTransAction::Undo(tr)),
+            Action::Do(SetOrTransition::Set(s)) | Action::Undo(SetOrTransition::Set(s)) => {
+                state_keys.push(Some(s.key()))
             }
         }
     }
     fn restore_state(
         &self,
-        mut state_discriminants: Vec<Option<Discriminant<S>>>,
-        mut f: impl FnMut(DoUndoApply<S, T>),
+        mut state_keys: Vec<Option<S::KeyType>>,
+        mut f: impl FnMut(SetTransAction<S, T>),
     ) {
-        state_discriminants.sort_by_key(|v| {
+        state_keys.sort_by_key(|v| {
             let mut hasher = DefaultHasher::new();
             v.hash(&mut hasher);
             hasher.finish()
         });
-        state_discriminants.dedup();
-        let mut l = state_discriminants.len();
+        state_keys.dedup();
+        let mut l = state_keys.len();
         if l == 0 {
             return;
         }
         for command in self.iter_realized() {
-            if let StateOrTransition::State(st) = command {
-                let disc_st = discriminant(st);
-                if let Some(disc) = state_discriminants.iter_mut().find(|v| {
-                    if let Some(d) = v {
-                        *d == disc_st
-                    } else {
-                        false
-                    }
-                }) {
+            if let SetOrTransition::Set(st) = command {
+                let st_key = st.key();
+                if let Some(disc) =
+                    state_keys.iter_mut().find(
+                        |v| {
+                            if let Some(d) = v {
+                                *d == st_key
+                            } else {
+                                false
+                            }
+                        },
+                    )
+                {
                     *disc = None;
-                    f(DoUndoApply::Apply(st));
+                    f(SetTransAction::Set(st));
                     l -= 1;
                     if l == 0 {
                         break;
@@ -321,8 +511,8 @@ impl<S, T> Commands<StateOrTransition<S, T>> {
             }
         }
         if l > 0 {
-            for disc in state_discriminants.into_iter().flatten() {
-                f(DoUndoApply::Default(disc))
+            for disc in state_keys.into_iter().flatten() {
+                f(SetTransAction::SetToInitial(disc))
             }
         }
     }
