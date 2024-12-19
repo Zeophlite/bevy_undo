@@ -667,26 +667,31 @@ impl<T> Commands<T> {
     ///
     /// commands.push(A(0));
     ///
-    /// let updater = |a:Option<&mut Command>| if let Some(A(i)) = a {
+    /// let updater = |a:&mut Command| if let A(i) = a {
     ///      *i=10;
-    ///      None
+    ///      true
     ///   } else {
-    ///     Some(A(10))
+    ///     false
     ///   };
+    /// let producer = || A(10);
     ///
     /// assert_eq!(commands.last_command().unwrap(), &A(0));
-    /// commands.update_last_or_push(updater);
+    /// commands.update_last_or_push(updater, producer);
     /// assert_eq!(commands.last_command().unwrap(), &A(10));
     /// commands.undo();
-    /// commands.update_last_or_push(updater);
+    /// commands.update_last_or_push(updater, producer);
     /// assert_eq!(commands.last_command().unwrap(), &A(10));
     /// commands.push(B);
-    /// commands.update_last_or_push(updater);
+    /// commands.update_last_or_push(updater, producer);
     /// assert_eq!(commands.last_command().unwrap(), &A(10));
     /// ```
-    pub fn update_last_or_push(&mut self, updater: impl FnOnce(Option<&mut T>) -> Option<T>) {
-        if let Some(c) = updater(self.last_command_mut()) {
-            self.push(c)
+    pub fn update_last_or_push(
+        &mut self,
+        updater: impl FnOnce(&mut T) -> bool,
+        producer: impl FnOnce() -> T,
+    ) {
+        if !self.update_last(updater) {
+            self.push(producer())
         }
     }
 
