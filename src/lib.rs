@@ -758,12 +758,12 @@ impl<T> Commands<T> {
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn undo(&mut self) -> ActionIter<'_, T> {
-        self.undo_repeat(0)
+        self.undo_repeat(1)
     }
     /// Return an iterator over a sequence of actions to be performed by the client application to
-    /// undo `repeat + 1` time.
+    /// undo `repeat` time.
     ///
-    /// `undo_repeat(0)` is equivalent to `undo()`
+    /// `undo_repeat(1)` is equivalent to `undo()`
     ///
     /// # Example
     /// ```
@@ -788,11 +788,16 @@ impl<T> Commands<T> {
     ///
     /// commands.push(C);
     ///
-    /// let v: Vec<_> = commands.undo_repeat(3).collect();
+    /// let v: Vec<_> = commands.undo_repeat(4).collect();
     /// assert_eq!(v, [Undo(&C), Undo(&A)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn undo_repeat(&mut self, repeat: usize) -> ActionIter<'_, T> {
+        let repeat = if let Some(v) = repeat.checked_sub(1) {
+            v
+        } else {
+            return ActionIter::new();
+        };
         let l = self.len();
         match self.commands.last_mut() {
             Some(CommandItem::Command(_)) => {
@@ -899,10 +904,10 @@ impl<T> Commands<T> {
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn redo(&mut self) -> ActionIter<'_, T> {
-        self.redo_repeat(0)
+        self.redo_repeat(1)
     }
     /// Return an iterator over a sequence of actions to be performed by the client application to
-    /// redo `repeat + 1` time.
+    /// redo `repeat` time.
     ///
     /// # Example
     /// ```
@@ -922,12 +927,17 @@ impl<T> Commands<T> {
     /// commands.push(B);
     /// commands.undo();
     /// commands.undo();
-    /// let v: Vec<_> = commands.redo_repeat(1).collect();
+    /// let v: Vec<_> = commands.redo_repeat(2).collect();
     ///
     /// assert_eq!(v, [Do(&A),Do(&B)]);
     /// ```
     #[must_use = "the returned actions should be realized"]
     pub fn redo_repeat(&mut self, repeat: usize) -> ActionIter<'_, T> {
+        let repeat = if let Some(v) = repeat.checked_sub(1) {
+            v
+        } else {
+            return ActionIter::new();
+        };
         let l = self.len();
         match self.commands.last_mut() {
             Some(CommandItem::Undo(i)) => {
@@ -1053,12 +1063,6 @@ impl<T> Commands<T> {
         Some(it.current)
     }
 
-    /// Check weither some commands can be undone
-    pub fn has_undoable(&self) -> bool {
-        let mut it = self.iter_realized();
-        it.next().is_some()
-    }
-
     /// Repeat undo or redo so that the last realiazed command correspond to
     /// the [CommandItem] index passed `index`.
     ///
@@ -1117,8 +1121,8 @@ impl<T> Commands<T> {
             Some(Undo(i)) => self.len() - 2 - i,
         };
         match i.cmp(&cur_i) {
-            Ordering::Greater => self.redo_repeat(i - cur_i - 1),
-            Ordering::Less => self.undo_repeat(cur_i - i - 1),
+            Ordering::Greater => self.redo_repeat(i - cur_i),
+            Ordering::Less => self.undo_repeat(cur_i - i),
             Ordering::Equal => ActionIter::new(),
         }
     }
