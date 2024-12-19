@@ -16,6 +16,7 @@ document-features = "0.2"
 
 [features]
 default = ["serde"]
+#! ## Crate features
 ## Implements serialization and deserialization for [Commands] and [CommandItem]
 serde = ["dep:serde"]
 

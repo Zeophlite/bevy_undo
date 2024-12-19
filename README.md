@@ -246,9 +246,14 @@ editor.redo();
 assert_eq!(editor.text, "az12");
 ```
 
-## Crate features
-
-`serde`: enabled by default
+## Release note
+### Version 0.3
+  - [Action] is now an enum taking commands, the list of command to be
+  executed is of the form [Action<T>];
+  - added [Commands::can_undo] and [Commands::can_redo];
+  - added [Commands::rebuild], which correspond to the classical redo;
+  - fixed a bug in [Commands::undo_or_redo_to_index]
+  - Added support for special commands that represent a state setting. See [SetOrTransition].
 
 [zaboople]: https://github.com/zaboople/klonk/blob/master/TheGURQ.md
 
