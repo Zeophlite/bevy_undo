@@ -989,6 +989,39 @@ impl<T> Commands<T> {
         }
     }
     /// Return an iterator over a sequence of actions to be performed by the client application to
+    /// undo all commands (to return to the initial state).
+    ///
+    /// # Example
+    /// ```
+    /// use undo_2::{Action,Commands};
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A,
+    ///     B,
+    ///     C,
+    /// }
+    /// use Command::*;
+    /// use Action::*;
+    ///
+    /// let mut commands = Commands::new();
+    ///
+    /// commands.push(A);
+    /// commands.push(B);
+    ///
+    /// let v: Vec<_> = commands.undo_all().collect();
+    /// assert_eq!(v, [Undo(&B), Undo(&A)]);
+    /// ```
+    pub fn undo_all(&mut self) -> ActionIter<'_, T> {
+        use CommandItem::*;
+        let j = match self.last() {
+            None => return ActionIter::new(),
+            Some(Command(_)) => self.len(),
+            Some(Undo(i)) => self.len() - 2 - i,
+        };
+        self.undo_repeat(j)
+    }
+    /// Return an iterator over a sequence of actions to be performed by the client application to
     /// redo all undo.
     ///
     /// # Example
