@@ -1115,15 +1115,15 @@ impl<T> Commands<T> {
     /// ```
     pub fn undo_or_redo_to_index(&mut self, i: usize) -> ActionIter<'_, T> {
         use CommandItem::*;
-        let cur_i = match self.last() {
+        let j = match self.last() {
             None => return ActionIter::new(),
-            Some(Command(_)) => self.len() - 1,
+            Some(Command(_)) => self.len(),
             Some(Undo(i)) => self.len() - 2 - i,
         };
-        match i.cmp(&cur_i) {
-            Ordering::Greater => self.redo_repeat(i - cur_i),
-            Ordering::Less => self.undo_repeat(cur_i - i),
-            Ordering::Equal => ActionIter::new(),
+        if i >= j {
+            self.redo_repeat(i + 1 - j)
+        } else {
+            self.undo_repeat(j - i - 1)
         }
     }
     /// Clear all the commands.
