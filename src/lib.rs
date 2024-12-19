@@ -836,7 +836,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::Commands;
+    /// use undo_2::{Commands,Action};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -845,6 +845,7 @@ impl<T> Commands<T> {
     ///     C,
     /// }
     /// use Command::*;
+    /// use Action::*;
     ///
     /// let mut commands = Commands::new();
     ///
@@ -853,34 +854,28 @@ impl<T> Commands<T> {
     /// commands.undo();
     /// commands.push(C);
     ///
-    /// let c = commands.unbuild();
-    /// assert_eq!(c, Some(&C));
+    /// let c: Vec<_> = commands.unbuild().collect();
+    /// assert_eq!(c, &[Undo(&C)]);
     ///
-    /// let c = commands.unbuild();
-    /// assert_eq!(c, Some(&A));
+    /// let c: Vec<_> = commands.unbuild().collect();
+    /// assert_eq!(c, &[Undo(&A)]);
     ///
-    /// assert!(commands.unbuild().is_none());
+    /// let c: Vec<_> = commands.unbuild().collect();
+    /// assert!(c.is_empty());
     /// ```
     #[must_use = "the returned command should be undone"]
-    pub fn unbuild(&mut self) -> Option<&'_ T> {
+    pub fn unbuild(&mut self) -> ActionIter<'_, T> {
         let mut it = self.iter_realized();
-        it.next()?;
-        let start = it.current;
-        let count = match it.next() {
-            Some(_) => start - it.current,
-            None => start + 1,
-        };
-        match self.commands.last_mut() {
-            Some(CommandItem::Command(_)) => {
-                self.commands.push(CommandItem::Undo(count - 1));
-            }
-            Some(CommandItem::Undo(i)) => *i += count,
-            None => unreachable!(),
+        if it.next().is_none() {
+            return ActionIter::new();
         }
-        Some(match self.commands[start] {
-            CommandItem::Command(ref c) => c,
-            _ => unreachable!(),
-        })
+        let start = it.index();
+        let to_undo = if it.next().is_some() {
+            start - it.index()
+        } else {
+            start + 1
+        };
+        self.undo_repeat(to_undo)
     }
     #[must_use = "the returned command should be undone"]
     pub fn rebuild(&mut self) -> ActionIter<'_, T> {

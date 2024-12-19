@@ -19,13 +19,14 @@ fn unbuild() {
     commands.undo();
     commands.push(C);
 
-    let c = commands.unbuild();
-    assert_eq!(c, Some(&C));
+    let c: Vec<_> = commands.unbuild().collect();
+    assert_eq!(c, [Undo(&C)]);
 
-    let c = commands.unbuild();
-    assert_eq!(c, Some(&A));
+    let c: Vec<_> = commands.unbuild().collect();
+    assert_eq!(c, &[Undo(&A)]);
 
-    assert!(commands.unbuild().is_none());
+    let c: Vec<_> = commands.unbuild().collect();
+    assert!(c.is_empty());
 
     dbg!(&commands);
     let v: Vec<_> = commands.rebuild().collect();
