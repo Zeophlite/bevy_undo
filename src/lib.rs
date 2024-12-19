@@ -878,6 +878,36 @@ impl<T> Commands<T> {
             _ => unreachable!(),
         })
     }
+    #[must_use = "the returned command should be undone"]
+    pub fn rebuild(&mut self) -> ActionIter<'_, T> {
+        if !self.is_undoing() {
+            return ActionIter::new();
+        }
+        let l = self.commands.len();
+        let mut it = IterRealized {
+            commands: &self.commands[..l - 1],
+            current: l - 1,
+        };
+
+        let mut prev_i = l - 1;
+        match self.current_command_index() {
+            Some(cur_i) => {
+                while it.next().is_some() {
+                    let n_i = it.index();
+                    if n_i <= cur_i {
+                        break;
+                    }
+                    prev_i = n_i;
+                }
+            }
+            None => {
+                while it.next().is_some() {
+                    prev_i = it.index();
+                }
+            }
+        }
+        self.undo_or_redo_to_index(prev_i)
+    }
     /// Return an iterator over a sequence of actions to be performed by the client application to
     /// redo.
     ///

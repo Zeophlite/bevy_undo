@@ -1,5 +1,5 @@
 #![allow(unused)]
-use undo_2::Commands;
+use undo_2::{Action, Commands};
 
 #[derive(Debug, Eq, PartialEq)]
 enum Command {
@@ -11,6 +11,7 @@ use Command::*;
 
 #[test]
 fn unbuild() {
+    use Action::*;
     let mut commands = Commands::new();
 
     commands.push(A);
@@ -25,4 +26,11 @@ fn unbuild() {
     assert_eq!(c, Some(&A));
 
     assert!(commands.unbuild().is_none());
+
+    dbg!(&commands);
+    let v: Vec<_> = commands.rebuild().collect();
+    assert_eq!(v, &[Do(&A)]);
+
+    let v: Vec<_> = commands.rebuild().collect();
+    assert_eq!(v, &[Do(&C)]);
 }
