@@ -1053,6 +1053,12 @@ impl<T> Commands<T> {
         Some(it.current)
     }
 
+    /// Check weither some commands can be undone
+    pub fn has_undoable(&self) -> bool {
+        let mut it = self.iter_realized();
+        it.next().is_some()
+    }
+
     /// Repeat undo or redo so that the last realiazed command correspond to
     /// the [CommandItem] index passed `index`.
     ///
