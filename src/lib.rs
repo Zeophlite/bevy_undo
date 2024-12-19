@@ -6,7 +6,6 @@ use core::iter::FusedIterator;
 use core::ops::ControlFlow;
 use core::ops::{Deref, Index};
 use core::option;
-use std::cmp::Ordering;
 use std::fmt::Debug;
 use std::hash::{DefaultHasher, Hash, Hasher as _};
 use std::slice::SliceIndex;
@@ -273,7 +272,7 @@ impl<T> Action<T> {
 pub enum CommandItem<T> {
     // A command typically created by [Commands::push](Commands#method.push)
     Command(T),
-    // Signify that `count+1` CommandItem previous to this item are undone.
+    // Signify that `count` CommandItem previous to this item are undone.
     //
     // Where `count` refers to this variant field.
     Undo(usize),
@@ -1056,6 +1055,61 @@ impl<T> Commands<T> {
     /// ```
     pub fn is_undoing(&self) -> bool {
         matches!(self.commands.last(), Some(CommandItem::Undo(_)))
+    }
+
+    /// Check weither there are still command that can be undone
+    ///
+    /// # Example
+    /// ```
+    /// use undo_2::Commands;
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A,
+    ///     B,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    /// assert!(!commands.can_undo());
+    ///
+    /// commands.push(A);
+    /// assert!(commands.can_undo());
+    ///
+    /// commands.undo();
+    /// assert!(!commands.can_undo());
+    /// ```
+    pub fn can_undo(&self) -> bool {
+        match self.commands.last() {
+            None => false,
+            Some(CommandItem::Command(_)) => true,
+            Some(CommandItem::Undo(i)) => i + 2 < self.commands.len(),
+        }
+    }
+    /// Check weither there are still command that can be redone
+    ///
+    /// # Example
+    /// ```
+    /// use undo_2::Commands;
+    ///
+    /// #[derive(Debug, Eq, PartialEq)]
+    /// enum Command {
+    ///     A,
+    ///     B,
+    /// }
+    /// use Command::*;
+    ///
+    /// let mut commands = Commands::new();
+    /// assert!(!commands.can_redo());
+    ///
+    /// commands.push(A);
+    /// assert!(!commands.can_redo());
+    ///
+    /// commands.undo();
+    /// assert!(commands.can_redo());
+    /// ```
+    pub fn can_redo(&self) -> bool {
+        self.is_undoing()
     }
 
     /// Return the index of the first realized [command item](CommandItem).
