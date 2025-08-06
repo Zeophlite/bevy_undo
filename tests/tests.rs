@@ -1,6 +1,6 @@
-use undo_2::Action;
-use undo_2::Action::*;
-use undo_2::Commands;
+use bevy_undo_2::Action;
+use bevy_undo_2::Action::*;
+use bevy_undo_2::Commands;
 #[test]
 #[allow(unused)]
 fn application() {

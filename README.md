@@ -1,5 +1,7 @@
 # Undo done the right way!
 
+This is a fork of https://gitlab.com/okannen/undo_2
+
 ## Introduction
 
 An undo crate that makes it so that, the instant you edit something you undid
@@ -27,7 +29,7 @@ With the **classical undo**, repeated undo would lead to the sequence:
 | Undo    |       | 
 
 
-Starting from 5, with **undo_2**, repeating undo would lead to the sequence: 
+Starting from 5, with **bevy_undo_2**, repeating undo would lead to the sequence: 
 
 | Command | State |
 |---------|-------|
@@ -37,7 +39,7 @@ Starting from 5, with **undo_2**, repeating undo would lead to the sequence:
 | Undo    | A     | 
 | Undo    |       | 
 
-**undo_2**'s undo navigates back in history, while classical undo navigates back
+**bevy_undo_2**'s undo navigates back in history, while classical undo navigates back
 through the sequence of command that builds the state.
 
 This is actualy the way undo is often implemented in mac's (cocoa library), emacs
@@ -57,23 +59,23 @@ Add the dependency to the cargo file:
 
 ```[toml]
 [dependencies]
-undo_2 = "0.1"
+bevy_undo_2 = "0.1"
 ```
 
 Then add this to your source file:
 
 ```ignore
-use undo_2::Commands;
+use bevy_undo_2::Commands;
 ```
 
-The example below implements a dumb text editor. *undo_2* does not perform
+The example below implements a dumb text editor. *bevy_undo_2* does not perform
 itself "undos" and "redos", rather, it returns a sequence of commands that must
 be interpreted by the application. This design pattern makes implementation
 easier because it is not necessary to borrow data within the stored list of
 commands.
 
 ```
-use undo_2::{Commands,Action};
+use bevy_undo_2::{Commands,Action};
 use Action::{Do,Undo};
 
 enum Command {

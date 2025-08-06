@@ -1,11 +1,11 @@
-use undo_2::*;
+use bevy_undo_2::*;
 
 #[test]
 fn merge() {
     use std::ops::ControlFlow;
-    use undo_2::CommandItem;
-    use undo_2::IterRealized;
-    use undo_2::Merge;
+    use bevy_undo_2::CommandItem;
+    use bevy_undo_2::IterRealized;
+    use bevy_undo_2::Merge;
     #[derive(Eq, PartialEq, Debug)]
     enum Command {
         A,

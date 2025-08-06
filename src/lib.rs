@@ -71,7 +71,7 @@ pub enum Action<T> {
 /// ```
 /// use std::mem::{discriminant, Discriminant};
 ///
-/// use undo_2::{Commands, IndepStateKey, SetOrTransition, SetTransAction};
+/// use bevy_undo_2::{Commands, IndepStateKey, SetOrTransition, SetTransAction};
 ///
 /// #[derive(Copy, Clone, Debug)]
 /// struct State {
@@ -247,7 +247,7 @@ impl<T> Action<T> {
 /// # Example
 ///
 /// ```
-/// use undo_2::{Commands,CommandItem};
+/// use bevy_undo_2::{Commands,CommandItem};
 ///
 /// let mut commands = Commands::new();
 ///
@@ -287,7 +287,7 @@ pub enum CommandItem<T> {
 ///
 /// # Example
 /// ```
-/// use undo_2::{Action, Commands};
+/// use bevy_undo_2::{Action, Commands};
 ///
 /// #[derive(Debug, Eq, PartialEq)]
 /// enum Command {
@@ -538,7 +538,7 @@ impl<T> Commands<T> {
     /// if it is not an Undo.
     /// # Example
     /// ```
-    /// use undo_2::{Commands, CommandItem};
+    /// use bevy_undo_2::{Commands, CommandItem};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -568,7 +568,7 @@ impl<T> Commands<T> {
     /// if it is not an Undo.
     /// # Example
     /// ```
-    /// use undo_2::{Commands, CommandItem};
+    /// use bevy_undo_2::{Commands, CommandItem};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -606,7 +606,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Commands, CommandItem};
+    /// use bevy_undo_2::{Commands, CommandItem};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -653,7 +653,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Commands, CommandItem};
+    /// use bevy_undo_2::{Commands, CommandItem};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -699,7 +699,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -724,7 +724,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -771,7 +771,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -836,7 +836,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Commands,Action};
+    /// use bevy_undo_2::{Commands,Action};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -912,7 +912,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -940,7 +940,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -988,7 +988,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1021,7 +1021,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Action,Commands};
+    /// use bevy_undo_2::{Action,Commands};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1058,7 +1058,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1094,7 +1094,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1123,7 +1123,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1149,7 +1149,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::*;
+    /// use bevy_undo_2::*;
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
     ///     A,
@@ -1184,7 +1184,7 @@ impl<T> Commands<T> {
     /// the [CommandItem] index passed `index`.
     ///
     /// ```
-    /// use undo_2::{Action,Commands, CommandItem};
+    /// use bevy_undo_2::{Action,Commands, CommandItem};
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -1248,7 +1248,7 @@ impl<T> Commands<T> {
     /// # Example
     ///
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1279,7 +1279,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -1348,7 +1348,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -1414,7 +1414,7 @@ impl<T> Commands<T> {
     /// Complexity: O(n)
     ///
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     /// use std::time::{Instant, Duration};
     ///
     /// #[derive(Debug, Eq, PartialEq)]
@@ -1504,7 +1504,7 @@ impl<T> Commands<T> {
     ///  The iterator would iterator over the sequence [C, A].
     ///
     /// ```
-    /// use undo_2::Commands;
+    /// use bevy_undo_2::Commands;
     ///
     /// #[derive(Debug, Eq, PartialEq)]
     /// enum Command {
@@ -1555,7 +1555,7 @@ impl<T> Commands<T> {
     /// # Example
     ///
     /// ```
-    /// use undo_2::{Commands, CommandItem, Merge, IterRealized};
+    /// use bevy_undo_2::{Commands, CommandItem, Merge, IterRealized};
     /// use std::ops::ControlFlow;
     ///
     /// #[derive(Eq, PartialEq, Debug)]
@@ -1623,7 +1623,7 @@ impl<T> Commands<T> {
     /// # Example
     ///
     /// ```
-    /// use undo_2::{Commands, CommandItem, Splice, IterRealized};
+    /// use bevy_undo_2::{Commands, CommandItem, Splice, IterRealized};
     /// use std::ops::ControlFlow;
     ///
     /// // we suppose that A, B, C is equivalent to D,E
@@ -1715,7 +1715,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{CommandItem, Commands};
+    /// use bevy_undo_2::{CommandItem, Commands};
     ///
     /// #[derive(Debug, PartialEq)]
     /// enum Command {
@@ -1743,7 +1743,7 @@ impl<T> Commands<T> {
     ///
     /// # Example
     /// ```
-    /// use undo_2::{Commands,CommandItem};
+    /// use bevy_undo_2::{Commands,CommandItem};
     ///
     /// #[derive(Debug, PartialEq)]
     /// enum Command {

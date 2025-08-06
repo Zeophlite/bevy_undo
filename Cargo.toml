@@ -1,9 +1,9 @@
 [package]
-name = "undo_2"
+name = "bevy_undo_2"
 version = "0.3.0"
 edition = "2021"
 authors = ["Olivier Kannengieser <okannen@gmail.com>"]
-repository = "https://gitlab.com/okannen/undo_2"
+repository = "https://gitlab.com/bevyengine/bevy_undo_2"
 license = "MIT OR Apache-2.0"
 keywords = ["undo", "redo"]
 categories = ["data-structures", "gui"]

@@ -1,7 +1,7 @@
 #![allow(unused)]
 
 use std::ops::ControlFlow;
-use undo_2::*;
+use bevy_undo_2::*;
 
 #[derive(PartialEq, Debug)]
 enum Command {

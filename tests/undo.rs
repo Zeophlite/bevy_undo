@@ -1,5 +1,5 @@
 #![allow(unused)]
-use undo_2::{Action, Commands};
+use bevy_undo_2::{Action, Commands};
 
 #[derive(Debug, Eq, PartialEq)]
 enum Command {

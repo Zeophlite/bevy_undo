@@ -1,6 +1,6 @@
 use std::mem::{discriminant, Discriminant};
 
-use undo_2::{Commands, IndepStateKey, SetOrTransition, SetTransAction};
+use bevy_undo_2::{Commands, IndepStateKey, SetOrTransition, SetTransAction};
 
 #[derive(Copy, Clone, Debug)]
 struct State {
